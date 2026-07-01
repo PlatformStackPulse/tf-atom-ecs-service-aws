@@ -3,9 +3,44 @@
 [![CI](https://github.com/PlatformStackPulse/tf-atom-ecs-service-aws/actions/workflows/ci.yml/badge.svg)](https://github.com/PlatformStackPulse/tf-atom-ecs-service-aws/actions/workflows/ci.yml)
 ![Terraform](https://img.shields.io/badge/terraform-%3E%3D1.6.0-blueviolet)
 
-## Purpose
+Runs and maintains an Amazon ECS service — keeping a desired number of tasks alive, wiring them into a load balancer, and rolling deployments out safely.
 
-ECS service for running and maintaining tasks with load balancing and auto-scaling support.
+## Features
+
+- Manages an `aws_ecs_service` for a given cluster and task definition, honouring `desired_count`.
+- Supports both `FARGATE` and `EC2` launch types, or an explicit `capacity_provider_strategy` (which overrides `launch_type`).
+- `awsvpc` network configuration (subnets, security groups, optional public IP) applied automatically when `network_mode = "awsvpc"`.
+- Optional load balancer attachment (target group, container name, container port).
+- Safe rollouts: deployment min-healthy / max percent, deployment circuit breaker with rollback, health-check grace period, ECS Exec (`enable_execute_command`), and `force_new_deployment`.
+- Standard [tf-label](https://github.com/PlatformStackPulse/tf-label) context — consistent naming, tagging, and an `enabled` flag that creates zero resources when `false`.
+
+## Usage
+
+```hcl
+module "ecs_service" {
+  source = "git::https://github.com/PlatformStackPulse/tf-atom-ecs-service-aws.git?ref=v1.0.0"
+
+  # tf-label context
+  namespace = "eg"
+  stage     = "prod"
+  name      = "api"
+
+  # Required inputs
+  cluster_arn         = aws_ecs_cluster.this.arn
+  task_definition_arn = aws_ecs_task_definition.api.arn
+
+  # Optional
+  desired_count      = 3
+  subnet_ids         = var.private_subnet_ids
+  security_group_ids = [aws_security_group.svc.id]
+
+  load_balancer_config = {
+    target_group_arn = aws_lb_target_group.api.arn
+    container_name   = "api"
+    container_port   = 8080
+  }
+}
+```
 
 ## Module Documentation
 
@@ -82,3 +117,20 @@ ECS service for running and maintaining tasks with load balancing and auto-scali
 | <a name="output_id"></a> [id](#output\_id) | ID of the ECS service |
 | <a name="output_name"></a> [name](#output\_name) | Name of the ECS service |
 <!-- END_TF_DOCS -->
+
+## Tests
+
+Unit tests use the Terraform test framework with a mocked AWS provider (no real AWS calls):
+
+```bash
+terraform init -backend=false
+terraform test -test-directory=tests/unit
+```
+
+The suite (`tests/unit/main_test.tftest.hcl`) asserts on plan-known values only:
+
+- `creates_when_enabled` — one `aws_ecs_service` is planned, its name equals the tf-label id (`eg-test-thing`), and launch-type / desired-count defaults apply.
+- `passthrough_inputs` — `desired_count` and `launch_type` inputs flow through to the resource.
+- `disabled_creates_nothing` — with `enabled = false`, no service is created and the `id` / `name` outputs are `null`.
+
+Via the Makefile: `make test` (unit) or `make test-integration` (requires AWS credentials).
