@@ -24,7 +24,7 @@ Runs and maintains an Amazon ECS service — keeping a desired number of tasks a
 
 ```hcl
 module "ecs_service" {
-  source = "git::https://github.com/PlatformStackPulse/tf-atom-ecs-service-aws.git?ref=v1.0.0"
+  source = "git::https://github.com/PlatformStackPulse/tf-atom-ecs-service-aws.git?ref=v1.2.0"
 
   # tf-label context
   namespace = "eg"
